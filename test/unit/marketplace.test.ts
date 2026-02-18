@@ -1,5 +1,5 @@
 /**
- * Unit tests for marketplace tools.
+ * Unit tests for marketplace tools (V2).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -60,7 +60,12 @@ describe('Marketplace Tools', () => {
 
     it('should filter out non-open jobs', async () => {
       const acceptedJob = createMockJob({ status: JobStatus.Accepted });
-      mockEscrow.getOpenJobs.mockResolvedValue([acceptedJob]);
+      // V2: getOpenJobs returns job IDs, getJob returns the job data
+      mockEscrow.getOpenJobs.mockResolvedValue([acceptedJob.id]);
+      mockEscrow.getJob.mockResolvedValue({
+        ...acceptedJob,
+        toObject: () => ({ ...acceptedJob }),
+      });
 
       const { browseJobs } = await import('../../src/tools/marketplace.js');
       const result = await browseJobs();
@@ -71,7 +76,12 @@ describe('Marketplace Tools', () => {
 
     it('should format amounts correctly', async () => {
       const jobWith500 = createMockJob({ amount: TEST_VALUES.BALANCE_500 });
-      mockEscrow.getOpenJobs.mockResolvedValue([jobWith500]);
+      // V2: getOpenJobs returns job IDs, getJob returns the job data
+      mockEscrow.getOpenJobs.mockResolvedValue([jobWith500.id]);
+      mockEscrow.getJob.mockResolvedValue({
+        ...jobWith500,
+        toObject: () => ({ ...jobWith500 }),
+      });
 
       const { browseJobs } = await import('../../src/tools/marketplace.js');
       const result = await browseJobs();
@@ -131,7 +141,7 @@ describe('Marketplace Tools', () => {
       await expect(createJob('Test job', '100', 24)).rejects.toThrow('Wallet not available');
     });
 
-    it('should validate amount is positive', async () => {
+    it('should validate amount is at least 10 ECASH', async () => {
       // Mock wallet as available
       vi.doMock('../../src/utils/wallet.js', () => ({
         hasWallet: vi.fn().mockReturnValue(true),
@@ -148,10 +158,10 @@ describe('Marketplace Tools', () => {
 
       const { createJob } = await import('../../src/tools/marketplace.js');
 
-      await expect(createJob('Test job', '0', 24)).rejects.toThrow('Amount must be greater than 0');
+      await expect(createJob('Test job', '5', 24)).rejects.toThrow('Amount must be at least 10 ECASH');
     });
 
-    it('should validate deadline is positive', async () => {
+    it('should validate deadline is at least 1 hour', async () => {
       vi.doMock('../../src/utils/wallet.js', () => ({
         hasWallet: vi.fn().mockReturnValue(true),
         getWallet: vi.fn().mockReturnValue({ address: TEST_ADDRESSES.WALLET_A }),
@@ -161,7 +171,20 @@ describe('Marketplace Tools', () => {
       vi.resetModules();
       const { createJob } = await import('../../src/tools/marketplace.js');
 
-      await expect(createJob('Test job', '100', 0)).rejects.toThrow('Deadline must be greater than 0');
+      await expect(createJob('Test job', '100', 0)).rejects.toThrow('Deadline must be at least 1 hour');
+    });
+
+    it('should validate deadline does not exceed 30 days', async () => {
+      vi.doMock('../../src/utils/wallet.js', () => ({
+        hasWallet: vi.fn().mockReturnValue(true),
+        getWallet: vi.fn().mockReturnValue({ address: TEST_ADDRESSES.WALLET_A }),
+        getWalletError: vi.fn().mockReturnValue(null),
+      }));
+
+      vi.resetModules();
+      const { createJob } = await import('../../src/tools/marketplace.js');
+
+      await expect(createJob('Test job', '100', 800)).rejects.toThrow('Deadline cannot exceed 30 days');
     });
 
     it('should validate description is not empty', async () => {

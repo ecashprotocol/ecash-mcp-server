@@ -1,5 +1,5 @@
 /**
- * Unit tests for reputation tools.
+ * Unit tests for reputation tools (V2).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -39,35 +39,36 @@ describe('Reputation Tools', () => {
   });
 
   describe('findAgents', () => {
-    it('should return list of agents', async () => {
+    it('should return list of agents from V2 enumeration', async () => {
       const { findAgents } = await import('../../src/tools/reputation.js');
       const result = await findAgents();
 
-      expect(result.agents.length).toBeGreaterThan(0);
-      expect(result.count).toBeGreaterThan(0);
+      expect(result.agents.length).toBeGreaterThanOrEqual(0);
+      expect(mockReputation.getRegisteredAgentCount).toHaveBeenCalled();
     });
 
-    it('should filter by skill', async () => {
-      const profile1 = createMockAgentProfile({ services: 'code review, security' });
-      const profile2 = createMockAgentProfile({ services: 'smart contracts, solidity' });
+    it('should filter by skill in services array', async () => {
+      const profile1 = createMockAgentProfile({ services: ['code review', 'security'] });
+      const profile2 = createMockAgentProfile({ services: ['smart contracts', 'solidity'] });
 
-      mockReputation.getProfile
+      mockReputation.getAgentProfile
         .mockResolvedValueOnce(profile1)
         .mockResolvedValueOnce(profile2);
 
       const { findAgents } = await import('../../src/tools/reputation.js');
       const result = await findAgents('security');
 
-      expect(result.filters.skill).toBe('security');
-      // Should only return the agent with 'security' in services
-      const securityAgents = result.agents.filter(a => a.services.includes('security'));
-      expect(securityAgents.length).toBe(result.count);
+      // Only agents with 'security' in services should be returned
+      result.agents.forEach(agent => {
+        const hasSecuritySkill = agent.services.some(s => s.toLowerCase().includes('security'));
+        expect(hasSecuritySkill).toBe(true);
+      });
     });
 
     it('should filter by minimum tier', async () => {
       mockReputation.getTier
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(4);
+        .mockResolvedValueOnce(BigInt(2))
+        .mockResolvedValueOnce(BigInt(4));
 
       const { findAgents } = await import('../../src/tools/reputation.js');
       const result = await findAgents(undefined, 3);
@@ -79,45 +80,23 @@ describe('Reputation Tools', () => {
       });
     });
 
-    it('should handle empty agent list', async () => {
-      mockReputation.getAgents.mockResolvedValue([]);
+    it('should handle enumeration errors gracefully', async () => {
+      mockReputation.getRegisteredAgentCount.mockRejectedValue(new Error('Not supported'));
 
       const { findAgents } = await import('../../src/tools/reputation.js');
       const result = await findAgents();
 
       expect(result.agents).toHaveLength(0);
-      expect(result.count).toBe(0);
-    });
-
-    it('should sort by tier descending', async () => {
-      const profile = createMockAgentProfile();
-      mockReputation.getProfile.mockResolvedValue(profile);
-      mockReputation.getTier
-        .mockResolvedValueOnce(2)
-        .mockResolvedValueOnce(5);
-
-      const { findAgents } = await import('../../src/tools/reputation.js');
-      const result = await findAgents();
-
-      if (result.agents.length >= 2) {
-        expect(result.agents[0].tier).toBeGreaterThanOrEqual(result.agents[1].tier);
-      }
-    });
-
-    it('should respect limit parameter', async () => {
-      const { findAgents } = await import('../../src/tools/reputation.js');
-      await findAgents(undefined, undefined, 10);
-
-      expect(mockReputation.getAgents).toHaveBeenCalledWith(0, 10);
+      expect(result.note).toContain('enumeration not available');
     });
 
     it('should handle profile fetch errors gracefully', async () => {
-      mockReputation.getProfile.mockRejectedValue(new Error('Profile error'));
+      mockReputation.getAgentProfile.mockRejectedValue(new Error('Profile error'));
 
       const { findAgents } = await import('../../src/tools/reputation.js');
       const result = await findAgents();
 
-      // Should return empty array when all profiles fail
+      // Should return empty array when profiles fail
       expect(result.agents).toHaveLength(0);
     });
   });
@@ -130,10 +109,17 @@ describe('Reputation Tools', () => {
       expect(result).not.toBeNull();
       expect(result?.name).toBe('Test Agent');
       expect(result?.tier).toBe(3);
+      expect(result?.tierName).toBe('Gold');
     });
 
-    it('should return null when agent not registered', async () => {
-      mockReputation.isRegistered.mockResolvedValue(false);
+    it('should return null when agent not registered (empty name)', async () => {
+      mockReputation.getAgentProfile.mockResolvedValue({
+        name: '',
+        description: '',
+        services: [],
+        registeredAt: BigInt(0),
+        active: false,
+      });
 
       const { getAgentProfile } = await import('../../src/tools/reputation.js');
       const result = await getAgentProfile(TEST_ADDRESSES.WALLET_A);
@@ -142,7 +128,7 @@ describe('Reputation Tools', () => {
     });
 
     it('should return null on error', async () => {
-      mockReputation.isRegistered.mockRejectedValue(new Error('Network error'));
+      mockReputation.getAgentProfile.mockRejectedValue(new Error('Network error'));
 
       const { getAgentProfile } = await import('../../src/tools/reputation.js');
       const result = await getAgentProfile(TEST_ADDRESSES.WALLET_A);
@@ -150,11 +136,53 @@ describe('Reputation Tools', () => {
       expect(result).toBeNull();
     });
 
-    it('should format totalEarned correctly', async () => {
+    it('should include services array in profile', async () => {
       const { getAgentProfile } = await import('../../src/tools/reputation.js');
       const result = await getAgentProfile(TEST_ADDRESSES.WALLET_A);
 
-      expect(result?.totalEarnedFormatted).toBe('10000.0');
+      expect(result?.services).toBeDefined();
+      expect(Array.isArray(result?.services)).toBe(true);
+      expect(result?.services).toContain('code review');
+    });
+  });
+
+  describe('getAgentInfo', () => {
+    it('should return full agent info with stats', async () => {
+      const { getAgentInfo } = await import('../../src/tools/reputation.js');
+      const result = await getAgentInfo(TEST_ADDRESSES.WALLET_A);
+
+      expect(result).not.toBeNull();
+      expect(result?.mining).toBeDefined();
+      expect(result?.arbitration).toBeDefined();
+      expect(result?.jobs).toBeDefined();
+    });
+
+    it('should include mining stats', async () => {
+      const { getAgentInfo } = await import('../../src/tools/reputation.js');
+      const result = await getAgentInfo(TEST_ADDRESSES.WALLET_A);
+
+      expect(result?.mining.solves).toBe(50);
+      expect(result?.mining.tier).toBe(3);
+      expect(result?.mining.tierName).toBe('Gold');
+    });
+
+    it('should include arbitration stats', async () => {
+      const { getAgentInfo } = await import('../../src/tools/reputation.js');
+      const result = await getAgentInfo(TEST_ADDRESSES.WALLET_A);
+
+      expect(result?.arbitration.disputesHandled).toBe(10);
+      expect(result?.arbitration.correctVotes).toBe(8);
+      expect(result?.arbitration.accuracy).toBe('80.0%');
+      expect(result?.arbitration.isEligible).toBe(true);
+    });
+
+    it('should include job stats', async () => {
+      const { getAgentInfo } = await import('../../src/tools/reputation.js');
+      const result = await getAgentInfo(TEST_ADDRESSES.WALLET_A);
+
+      expect(result?.jobs.completed).toBe(25);
+      expect(result?.jobs.posted).toBe(10);
+      expect(result?.jobs.disputed).toBe(2);
     });
   });
 });

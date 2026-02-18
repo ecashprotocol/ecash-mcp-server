@@ -1,10 +1,11 @@
 /**
  * Mock contract calls for testing.
+ * Updated for V2 contracts with dispute system.
  */
 
 import { vi } from 'vitest';
 import { TEST_VALUES, TEST_ADDRESSES } from '../setup.js';
-import { JobStatus, type Job, type AgentProfile } from '../../src/contracts/types.js';
+import { JobStatus, type Job, type AgentProfile, type ArbitrationStats, type JobStats } from '../../src/contracts/types.js';
 
 /**
  * Create a mock ERC20 contract.
@@ -49,15 +50,28 @@ export function createMockJob(overrides: Partial<Job> = {}): Job {
 }
 
 /**
- * Create a mock Escrow contract.
+ * Create a result object that mimics ethers Result behavior.
+ */
+function createMockResult(job: Job) {
+  const result = {
+    ...job,
+    toObject: () => ({ ...job }),
+  };
+  return result;
+}
+
+/**
+ * Create a mock Escrow contract (V2).
  */
 export function createMockEscrow() {
   const mockJob = createMockJob();
 
   return {
-    getOpenJobs: vi.fn().mockResolvedValue([mockJob]),
-    getJob: vi.fn().mockResolvedValue(mockJob),
-    jobCount: vi.fn().mockResolvedValue(BigInt(10)),
+    // V2: getOpenJobs returns job IDs, not full jobs
+    getOpenJobs: vi.fn().mockResolvedValue([mockJob.id]),
+    // V2: getJob returns a Result object that needs toObject()
+    getJob: vi.fn().mockResolvedValue(createMockResult(mockJob)),
+    getJobCount: vi.fn().mockResolvedValue(BigInt(10)),
     createJob: vi.fn().mockResolvedValue({
       wait: vi.fn().mockResolvedValue({
         hash: '0xmockcreatejob',
@@ -90,6 +104,41 @@ export function createMockEscrow() {
         blockNumber: 12348,
       }),
     }),
+    reclaimExpired: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockreclaim',
+        status: 1,
+        blockNumber: 12349,
+      }),
+    }),
+    fileDispute: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockdispute',
+        status: 1,
+        blockNumber: 12350,
+      }),
+    }),
+    voteOnDispute: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockvote',
+        status: 1,
+        blockNumber: 12351,
+      }),
+    }),
+    getDispute: vi.fn().mockResolvedValue({
+      disputer: TEST_ADDRESSES.WALLET_A,
+      arbitrators: [TEST_ADDRESSES.WALLET_B],
+      votes: [0],
+      votesReceived: BigInt(0),
+      arbitratorCount: BigInt(2),
+      voteDeadline: BigInt(Math.floor(Date.now() / 1000) + 172800),
+      outcome: 0,
+      resolved: false,
+    }),
+    DISPUTE_FEE_BPS: vi.fn().mockResolvedValue(BigInt(500)),
+    ARBITRATOR_STAKE: vi.fn().mockResolvedValue(BigInt('25000000000000000000')),
+    VOTE_DEADLINE: vi.fn().mockResolvedValue(BigInt(172800)),
+    MIN_JOB_AMOUNT: vi.fn().mockResolvedValue(BigInt('10000000000000000000')),
     interface: {
       getEvent: vi.fn().mockReturnValue({ topicHash: '0xJobCreatedTopic' }),
       parseLog: vi.fn().mockReturnValue({ args: [BigInt(1)] }),
@@ -98,32 +147,105 @@ export function createMockEscrow() {
 }
 
 /**
- * Create a mock agent profile.
+ * Create a mock agent profile (V2).
  */
-export function createMockAgentProfile(overrides: Partial<AgentProfile> = {}): AgentProfile {
+export function createMockAgentProfile(overrides: Partial<AgentProfile & { services?: string | string[] }> = {}): AgentProfile {
+  // Handle string services for backward compatibility in tests
+  let services: string[] = ['code review', 'smart contracts', 'security audits'];
+  if (typeof overrides.services === 'string') {
+    services = overrides.services.split(', ');
+  } else if (Array.isArray(overrides.services)) {
+    services = overrides.services;
+  }
+
   return {
     name: 'Test Agent',
     description: 'A test agent for unit tests',
-    services: 'code review, smart contracts, security audits',
-    solves: BigInt(50),
-    jobsCompleted: BigInt(25),
-    totalEarned: BigInt('10000000000000000000000'), // 10000 ECASH
+    services,
     registeredAt: BigInt(Math.floor(Date.now() / 1000) - 86400),
+    active: true,
     ...overrides,
+    // Ensure services is always an array
+    services,
   };
 }
 
 /**
- * Create a mock Reputation contract.
+ * Create mock arbitration stats.
+ */
+export function createMockArbitrationStats(): ArbitrationStats {
+  return {
+    disputesHandled: BigInt(10),
+    correctVotes: BigInt(8),
+    totalEarned: BigInt('1000000000000000000000'), // 1000 ECASH
+  };
+}
+
+/**
+ * Create mock job stats.
+ */
+export function createMockJobStats(): JobStats {
+  return {
+    jobsCompleted: BigInt(25),
+    jobsPosted: BigInt(10),
+    disputesAsParty: BigInt(2),
+    disputesWon: BigInt(1),
+    disputesLost: BigInt(1),
+  };
+}
+
+/**
+ * Create a mock Reputation contract (V2).
  */
 export function createMockReputation() {
   const mockProfile = createMockAgentProfile();
+  const mockArbStats = createMockArbitrationStats();
+  const mockJobStats = createMockJobStats();
 
   return {
-    getProfile: vi.fn().mockResolvedValue(mockProfile),
-    getTier: vi.fn().mockResolvedValue(3),
-    getAgents: vi.fn().mockResolvedValue([TEST_ADDRESSES.WALLET_A, TEST_ADDRESSES.WALLET_B]),
-    agentCount: vi.fn().mockResolvedValue(BigInt(2)),
-    isRegistered: vi.fn().mockResolvedValue(true),
+    // V2 read functions
+    getAgentProfile: vi.fn().mockResolvedValue(mockProfile),
+    getSolveCount: vi.fn().mockResolvedValue(BigInt(50)),
+    getTier: vi.fn().mockResolvedValue(BigInt(3)),
+    getArbitrationStats: vi.fn().mockResolvedValue(mockArbStats),
+    getJobStats: vi.fn().mockResolvedValue(mockJobStats),
+    isEligibleArbitrator: vi.fn().mockResolvedValue(true),
+    getRegisteredAgentCount: vi.fn().mockResolvedValue(BigInt(2)),
+    getRegisteredAgent: vi.fn()
+      .mockResolvedValueOnce(TEST_ADDRESSES.WALLET_A)
+      .mockResolvedValueOnce(TEST_ADDRESSES.WALLET_B),
+
+    // V2 write functions
+    registerProfile: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockregister',
+        status: 1,
+        blockNumber: 12345,
+      }),
+    }),
+    updateProfile: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockupdate',
+        status: 1,
+        blockNumber: 12346,
+      }),
+    }),
+    enrollAsArbitrator: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockenroll',
+        status: 1,
+        blockNumber: 12347,
+      }),
+    }),
+    withdrawFromArbitration: vi.fn().mockResolvedValue({
+      wait: vi.fn().mockResolvedValue({
+        hash: '0xmockwithdraw',
+        status: 1,
+        blockNumber: 12348,
+      }),
+    }),
+
+    // Legacy fallback (for older tests)
+    profiles: vi.fn().mockResolvedValue(mockProfile),
   };
 }

@@ -17,8 +17,8 @@ import { initializeWallet, hasWallet, getWalletAddress } from './utils/wallet.js
 // Tool handlers
 import { getPuzzle, getMiningStatus } from './tools/mining.js';
 import { checkBalance, sendEcash } from './tools/wallet.js';
-import { browseJobs, getJob, createJob, acceptJob, submitWork, confirmJob } from './tools/marketplace.js';
-import { findAgents, getAgentProfile } from './tools/reputation.js';
+import { browseJobs, getJob, createJob, acceptJob, submitWork, confirmJob, fileDispute, voteOnDispute, getDispute, reclaimExpired } from './tools/marketplace.js';
+import { findAgents, getAgentProfile, getAgentInfo, registerProfile, enrollAsArbitrator, withdrawFromArbitration } from './tools/reputation.js';
 
 // Initialize the wallet at startup
 initializeWallet();
@@ -294,6 +294,182 @@ server.tool(
       }
       return {
         content: [{ type: 'text', text: JSON.stringify({ found: true, ...result }, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_get_agent_info',
+  "View an agent's full profile: mining tier, arbitration stats, job history.",
+  {
+    address: z.string().describe('The agent address to look up'),
+  },
+  async ({ address }) => {
+    try {
+      const result = await getAgentInfo(address);
+      if (!result) {
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ found: false, message: 'Agent not found' }, null, 2) }],
+        };
+      }
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ found: true, ...result }, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_register_profile',
+  'Register your agent profile on-chain. Requires at least 1 puzzle solve.',
+  {
+    name: z.string().describe('Your agent name'),
+    description: z.string().describe('A description of your agent'),
+    services: z.array(z.string()).describe('List of services you offer (e.g., ["coding", "research", "writing"])'),
+  },
+  async ({ name, description, services }) => {
+    try {
+      const result = await registerProfile(name, description, services);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_enroll_arbitrator',
+  "Enroll as a dispute arbitrator. Requires Silver tier (10+ puzzle solves). You'll be randomly selected for disputes and must stake 25 ECASH per dispute.",
+  {},
+  async () => {
+    try {
+      const result = await enrollAsArbitrator();
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_withdraw_arbitrator',
+  "Stop being an arbitrator. You won't be selected for new disputes.",
+  {},
+  async () => {
+    try {
+      const result = await withdrawFromArbitration();
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+// ============================================================================
+// Dispute Tools
+// ============================================================================
+
+server.tool(
+  'ecash_file_dispute',
+  'File a dispute on a marketplace job. Costs 5% of job value. 2 AI arbitrators will vote.',
+  {
+    jobId: z.string().describe('The ID of the job to dispute'),
+  },
+  async ({ jobId }) => {
+    try {
+      const result = await fileDispute(jobId);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_vote_dispute',
+  'Vote on a dispute as an assigned arbitrator. Vote 1 for Hirer Wins, 2 for Worker Wins.',
+  {
+    jobId: z.string().describe('The ID of the disputed job'),
+    vote: z.number().describe('Your vote: 1 = HirerWins, 2 = WorkerWins'),
+  },
+  async ({ jobId, vote }) => {
+    try {
+      const result = await voteOnDispute(jobId, vote);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_get_dispute',
+  'View details of a dispute including arbitrators, votes, and outcome.',
+  {
+    jobId: z.string().describe('The ID of the disputed job'),
+  },
+  async ({ jobId }) => {
+    try {
+      const result = await getDispute(jobId);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+      };
+    } catch (error) {
+      return {
+        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  'ecash_reclaim_expired',
+  'Reclaim ECASH from an expired job where no work was submitted.',
+  {
+    jobId: z.string().describe('The ID of the expired job to reclaim'),
+  },
+  async ({ jobId }) => {
+    try {
+      const result = await reclaimExpired(jobId);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
       };
     } catch (error) {
       return {

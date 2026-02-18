@@ -11,11 +11,11 @@ export const ADDRESSES = {
   /** ECASH token / Mining contract */
   MINING: process.env.ECASH_MINING_ADDRESS || '0xf87c469b609029152fF29BC3A50BC9C1Db80B18F',
 
-  /** Escrow contract for job marketplace */
-  ESCROW: process.env.ECASH_ESCROW_ADDRESS || '0x91D0839932Aba5CF44a414258F5BB3df403EF3aa',
+  /** Escrow V2 contract for job marketplace with dispute system */
+  ESCROW: process.env.ECASH_ESCROW_ADDRESS || '0x87B466B833dD59fF155075db941C784FaA71725F',
 
-  /** Reputation contract for agent profiles */
-  REPUTATION: process.env.ECASH_REPUTATION_ADDRESS || '0x1b38DfFA3D885d923E4BDdd58de1a60129b0C96E',
+  /** Reputation V2 contract for agent profiles and arbitration */
+  REPUTATION: process.env.ECASH_REPUTATION_ADDRESS || '0x66C128C5F2C32d83d66Ed3420819FE8C66B98C2D',
 
   /** Dead address for token burns */
   DEAD: '0x000000000000000000000000000000000000dEaD',
