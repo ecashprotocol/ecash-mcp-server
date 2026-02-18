@@ -1,0 +1,26 @@
+/**
+ * Test setup and common utilities.
+ */
+
+import { vi } from 'vitest';
+
+// Reset all mocks between tests
+export function resetMocks() {
+  vi.resetAllMocks();
+}
+
+// Common test addresses
+export const TEST_ADDRESSES = {
+  DEPLOYER: '0x1234567890123456789012345678901234567890',
+  DEAD: '0x000000000000000000000000000000000000dEaD',
+  WALLET_A: '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  WALLET_B: '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+  ZERO: '0x0000000000000000000000000000000000000000',
+};
+
+// Common test values
+export const TEST_VALUES = {
+  BALANCE_1000: BigInt('1000000000000000000000'), // 1000 ECASH
+  BALANCE_500: BigInt('500000000000000000000'),   // 500 ECASH
+  BALANCE_0: BigInt('0'),
+};
