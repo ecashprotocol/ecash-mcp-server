@@ -52,7 +52,7 @@ describe('Contract Integration Tests', () => {
   describe('Escrow Contract', () => {
     it('should read job count', async () => {
       const escrow = new Contract(ADDRESSES.ESCROW, ESCROW_ABI, provider);
-      const jobCount = await escrow.jobCount();
+      const jobCount = await escrow.getJobCount();
 
       expect(typeof jobCount).toBe('bigint');
       expect(jobCount).toBeGreaterThanOrEqual(0n);

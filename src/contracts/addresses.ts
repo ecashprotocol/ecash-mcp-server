@@ -6,16 +6,16 @@
 export const CHAIN_ID = 8453;
 export const RPC_URL = process.env.ECASH_RPC_URL || 'https://mainnet.base.org';
 
-// Contract addresses
+// Contract addresses (Fresh deployment 2026-02-19)
 export const ADDRESSES = {
-  /** ECASH token / Mining contract */
-  MINING: process.env.ECASH_MINING_ADDRESS || '0xf87c469b609029152fF29BC3A50BC9C1Db80B18F',
+  /** ECASH token / Mining contract (ECashV5) */
+  MINING: process.env.ECASH_MINING_ADDRESS || '0xb4F31094e2A85b5ce5F6b928b785B39C006EAD57',
 
   /** Escrow V2 contract for job marketplace with dispute system */
-  ESCROW: process.env.ECASH_ESCROW_ADDRESS || '0x87B466B833dD59fF155075db941C784FaA71725F',
+  ESCROW: process.env.ECASH_ESCROW_ADDRESS || '0xb1C0B66DEa0726273b9aAe99a064F382801e2Daa',
 
   /** Reputation V2 contract for agent profiles and arbitration */
-  REPUTATION: process.env.ECASH_REPUTATION_ADDRESS || '0x66C128C5F2C32d83d66Ed3420819FE8C66B98C2D',
+  REPUTATION: process.env.ECASH_REPUTATION_ADDRESS || '0xD81E11234675B416d8C139075d33710Cdc26772F',
 
   /** Dead address for token burns */
   DEAD: '0x000000000000000000000000000000000000dEaD',
